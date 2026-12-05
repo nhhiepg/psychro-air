@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PSYCHRO AIR V5 - Tính toán không khí ẩm</title>
+<style>
+*{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#edf2f7;padding:25px;color:#243447}
+.container{max-width:1100px;margin:auto;background:#fff;padding:28px;border-radius:14px;box-shadow:0 5px 20px #00000012}
+h1{color:#145a8d;margin-bottom:5px}.subtitle{color:#718096;margin-bottom:25px}label{display:block;font-weight:bold;margin-top:15px}
+input{width:100%;padding:11px;margin-top:7px;border:1px solid #cbd5e0;border-radius:7px;font-size:15px}
+button{padding:11px 15px;margin-top:12px;background:#1478bd;color:#fff;border:0;border-radius:7px;font-weight:bold;cursor:pointer}button:hover{background:#105e94}
+button.secondary{background:#64748b}button.delete{background:#c53030;padding:8px 11px;margin:0}
+.results{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:22px}.card{background:#eaf4fc;padding:18px;border-radius:9px}.card p{margin:0 0 10px;color:#526579}.value{font-size:27px;font-weight:bold;color:#1478bd}.unit{font-size:13px;color:#64748b}
+.details{background:#f7fafc;border:1px solid #e2e8f0;padding:18px;border-radius:9px;margin-top:20px}.details p{margin:10px 0;line-height:1.5}.error{color:#c53030;margin-top:15px}
+.point-list{display:grid;gap:10px;margin-top:14px}.point-row{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end;padding:12px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:9px}.point-row label{margin:0;font-size:13px}
+.chart-controls{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:14px 0;padding:14px;background:#f7fafc;border-radius:8px}.chart-controls label{margin:0}.chart-controls input{width:180px;margin:0}
+#chartContainer{position:relative;width:100%;margin-top:12px;overflow:hidden;border:1px solid #cbd5e0;background:white;line-height:0}
+#chartStage{position:relative;width:100%;transform-origin:0 0;touch-action:none;cursor:grab}#chartStage.dragging{cursor:grabbing}
+#chartBackground{display:block;width:100%;height:auto}#chartOverlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#chartContainer{aspect-ratio:1448/1088;overflow:hidden;touch-action:none}#chartStage{height:auto}#chartBackground{width:100%;height:auto}
+.zoom-controls{gap:10px}.zoom-controls button{margin:0}.zoom-controls small{flex-basis:100%}
+.chart-label{font: bold 18px Arial,sans-serif;paint-order:stroke;stroke:white;stroke-width:4px;stroke-linejoin:round;fill:#111}
+.footer{text-align:center;color:#94a3b8;font-size:12px;margin-top:25px}
+@media(max-width:650px){body{padding:10px}.container{padding:16px}.results{grid-template-columns:1fr}.point-row{grid-template-columns:1fr 1fr}.point-row .name-field{grid-column:1/-1}}
+
+.export-controls{margin-top:10px}.export-controls button{margin:0;background:#145a8d}
+.print-heading,.print-credit{display:none}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  html,body{background:#fff!important;margin:0!important;padding:0!important}
+  body *{visibility:hidden!important}
+  #printArea,#printArea *{visibility:visible!important}
+  #printArea{position:absolute!important;left:0!important;top:0!important;width:100%!important;margin:0!important;padding:0!important}
+  .print-heading{display:block!important;text-align:center;font:700 16pt Arial,sans-serif;color:#17324d;margin:0 0 5mm!important}
+  #chartContainer{display:block!important;width:100%!important;height:auto!important;aspect-ratio:1448/1088!important;overflow:visible!important;border:0!important;margin:0 auto!important;break-inside:avoid}
+  #chartStage{width:100%!important;height:auto!important;transform:none!important;position:relative!important;left:auto!important;top:auto!important}
+  #chartBackground{display:block!important;width:100%!important;height:auto!important}
+  #chartOverlay{display:block!important;width:100%!important;height:100%!important}
+  .print-credit{display:block!important;text-align:center;font:9pt Arial,sans-serif;color:#667085;margin-top:4mm!important}
+}
+</style></head><body><div class="container">
+<h1>PSYCHRO AIR V5</h1><div class="subtitle">Công cụ tính toán các thông số không khí ẩm và biểu diễn trạng thái trên đồ thị I-d giáo trình</div>
+<h3>01. DỮ LIỆU ĐẦU VÀO</h3>
+<label>Nhiệt độ khô t (°C)</label><input id="temp" type="number" value="30" step="0.01">
+<label>Độ ẩm tương đối φ (%)</label><input id="rh" type="number" value="60" step="0.1">
+<label>Áp suất khí quyển P (kPa)</label><input id="pressure" type="number" value="101.325" step="0.001">
+<button onclick="calculate()">TÍNH TOÁN</button><div id="error" class="error"></div>
+<h3>02. KẾT QUẢ TÍNH TOÁN</h3><div class="results">
+<div class="card"><p>Độ chứa hơi d</p><div class="value" id="d">--</div><div class="unit">g/kg không khí khô</div></div>
+<div class="card"><p>Entanpi I</p><div class="value" id="i">--</div><div class="unit">kJ/kg không khí khô</div></div></div>
+<div class="details"><h3>03. CHI TIẾT TRA BẢNG VÀ TÍNH TOÁN</h3>
+<p>Áp suất bão hòa pbh: <b id="psat">--</b></p><p>Phương pháp tra: <b id="method">--</b></p><p>Áp suất riêng phần hơi nước ph: <b id="pv">--</b></p><p>Độ chứa hơi d: <b id="d2">--</b></p><p>Entanpi I: <b id="i2">--</b></p></div>
+<h3>04. CÁC ĐIỂM TRẠNG THÁI TRÊN ĐỒ THỊ</h3><p>Nhập nhiều trạng thái nhiệt độ và độ ẩm. Mỗi trạng thái sẽ được chấm lên nền đồ thị giáo trình.</p>
+<div id="pointList" class="point-list"></div><button onclick="addPoint()">+ THÊM ĐIỂM</button>
+<div class="chart-controls"><label for="pointSize">Kích thước dấu chấm</label><input type="range" id="pointSize" min="3" max="22" value="9"><strong id="pointSizeValue">9 px</strong><span style="color:#64748b;font-size:13px">Vị trí điểm dùng d (trục ngang) và t (trục đứng) theo đồ thị.</span></div>
+<div class="chart-controls process-controls">
+<label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" id="showProcess" checked style="width:auto;margin:0"> Hiển thị đường nối 4 điểm (chu trình xử lý)</label>
+<label for="processWidth" style="margin:0">Độ dày đường nối</label><input type="range" id="processWidth" min="1" max="10" value="3" style="width:150px;margin:0"><strong id="processWidthValue">3 px</strong>
+</div>
+<div class="chart-controls zoom-controls">
+<strong>Phóng to đồ thị</strong><button type="button" id="zoomOut" class="secondary">−</button><input type="range" id="zoomLevel" min="1" max="4" step="0.1" value="1" style="width:180px;margin:0"><button type="button" id="zoomIn">+</button><button type="button" id="zoomReset" class="secondary">Đặt lại</button><span id="zoomValue">100%</span><small style="color:#64748b">Có thể lăn chuột để zoom và kéo ảnh để di chuyển.</small>
+</div>
+<div class="chart-controls export-controls"><button type="button" onclick="exportChartPDF()">XUẤT ĐỒ THỊ PDF</button><span style="color:#64748b;font-size:13px">Xuất toàn bộ đồ thị hiện tại, gồm nền, điểm đánh dấu, nhãn và đường nối.</span></div>
+<div id="printArea">
+  <div class="print-heading">PSYCHRO AIR – ĐỒ THỊ KHÔNG KHÍ ẨM I-d</div>
+  <div id="chartContainer"><div id="chartStage"><img src="nen-do-thi.png" id="chartBackground" alt="Đồ thị I-d theo giáo trình"><svg id="chartOverlay" viewBox="0 0 1448 1088" preserveAspectRatio="none"></svg></div></div>
+  <div class="print-credit">Phát triển &amp; sở hữu: Nguyễn Hữu Hiệp © 2026</div>
+</div>
+<div class="footer">PSYCHRO AIR | Psychrometric Calculator<br>Dữ liệu áp suất bão hòa: bảng tra trong tài liệu học tập. Nền đồ thị theo ảnh giáo trình do người dùng cung cấp.<br>Phát triển &amp; sở hữu: Nguyễn Hữu Hiệp © 2026</div>
+</div>
+<script>
+const saturationTable=[[0.01,0.006108],[5,0.00872],[10,0.012277],[15,0.017041],[20,0.02337],[25,0.03166],[30,0.04241],[35,0.05622],[40,0.07375],[45,0.09584],[50,0.12235],[55,0.15740],[60,0.19917],[65,0.2501],[70,0.3119],[75,0.3855],[80,0.4726],[85,0.5781],[90,0.7011],[95,0.8451],[100,1.0132]];
+function getSaturationPressure(T){const a=saturationTable;if(T<a[0][0]||T>a[a.length-1][0])throw Error('Nhiệt độ nằm ngoài phạm vi bảng (0.01 đến 100°C).');for(let j=0;j<a.length;j++)if(Math.abs(T-a[j][0])<1e-6)return{pressure:a[j][1],method:'Tra trực tiếp tại '+T+'°C'};for(let j=0;j<a.length-1;j++){let [t1,p1]=a[j],[t2,p2]=a[j+1];if(T>=t1&&T<=t2)return{pressure:p1+(p2-p1)*(T-t1)/(t2-t1),method:'Nội suy giữa '+t1+'°C và '+t2+'°C'};}throw Error('Không tìm được dữ liệu tra bảng.');}
+function psychro(T,RH,P){if(!Number.isFinite(T)||!Number.isFinite(RH)||!Number.isFinite(P)||T<0.01||T>100||RH<=0||RH>100||P<=0)throw Error('Dữ liệu không hợp lệ: t từ 0.01–100°C, φ lớn hơn 0 đến 100%, P lớn hơn 0.');const r=getSaturationPressure(T),ps=r.pressure*100,pv=RH/100*ps;if(pv>=P)throw Error('Áp suất hơi nước phải nhỏ hơn áp suất tổng.');const w=.621945*pv/(P-pv),d=w*1000,I=T+w*(2500+1.84*T);return{T,RH,P,ps,pv,w,d,I,method:r.method};}
+function calculate(){const err=document.getElementById('error');err.textContent='';try{const r=psychro(Number(temp.value),Number(rh.value),Number(pressure.value));d.textContent=r.d.toFixed(3);i.textContent=r.I.toFixed(3);psat.textContent=r.ps.toFixed(4)+' kPa ('+(r.ps/100).toFixed(5)+' bar)';method.textContent=r.method;pv.textContent=r.pv.toFixed(4)+' kPa';d2.textContent=r.w.toFixed(6)+' kg/kg';i2.textContent=r.I.toFixed(3)+' kJ/kg';const first=points[0];if(first){first.T=r.T;first.RH=r.RH;renderPoints();}}catch(e){err.textContent=e.message;}}
+let points=[{name:'1',T:30,RH:60},{name:'2',T:25,RH:50},{name:'3',T:35,RH:70},{name:'4',T:20,RH:40}];
+function addPoint(){points.push({name:String(points.length+1),T:25,RH:50});renderPoints();}
+function removePoint(i){points.splice(i,1);renderPoints();}
+function renderPoints(){const list=document.getElementById('pointList');list.innerHTML='';points.forEach((p,i)=>{const row=document.createElement('div');row.className='point-row';row.innerHTML=`<div class="name-field"><label>Tên điểm</label><input aria-label="Tên điểm" value="${escapeHtml(p.name)}" data-i="${i}" data-k="name"></div><div><label>Nhiệt độ (°C)</label><input type="number" step="0.1" value="${p.T}" data-i="${i}" data-k="T"></div><div><label>Độ ẩm φ (%)</label><input type="number" step="0.1" value="${p.RH}" data-i="${i}" data-k="RH"></div><button class="delete" onclick="removePoint(${i})">Xóa</button>`;list.appendChild(row);});list.querySelectorAll('input').forEach(el=>el.addEventListener('input',()=>{const p=points[Number(el.dataset.i)],k=el.dataset.k;p[k]=k==='name'?el.value:Number(el.value);drawPoints();}));drawPoints();}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+// Vùng vẽ đã căn theo khung lưới trên ảnh nền đã xoay đúng chiều.
+// Trục ngang d: 0–44 g/kg; trục đứng t: -5–55°C.
+const plot={left:227,right:1165,top:135,bottom:837,dMin:0,dMax:44,tMin:-5,tMax:55};
+function pointXY(p){const r=psychro(Number(p.T),Number(p.RH),Number(pressure.value));return{x:plot.left+(r.d-plot.dMin)/(plot.dMax-plot.dMin)*(plot.right-plot.left),y:plot.bottom-(r.T-plot.tMin)/(plot.tMax-plot.tMin)*(plot.bottom-plot.top),r};}
+// Đường biên bão hòa được số hóa gần đúng theo đường cong in trên ảnh nền.
+const satCurve=[{x:565,y:837},{x:600,y:800},{x:642,y:760},{x:685,y:720},{x:730,y:680},{x:778,y:640},{x:827,y:600},{x:877,y:560},{x:927,y:520},{x:977,y:480},{x:1027,y:440},{x:1077,y:400},{x:1122,y:360},{x:1165,y:325}];
+function saturationYAt(x){if(x<=satCurve[0].x)return satCurve[0].y;if(x>=satCurve[satCurve.length-1].x)return satCurve[satCurve.length-1].y;for(let i=0;i<satCurve.length-1;i++){const a=satCurve[i],b=satCurve[i+1];if(x>=a.x&&x<=b.x){const f=(x-a.x)/(b.x-a.x);return a.y+f*(b.y-a.y);}}return plot.bottom;}
+function addPath(svg,d,color,width,dash=''){const ns='http://www.w3.org/2000/svg',path=document.createElementNS(ns,'path');path.setAttribute('d',d);path.setAttribute('fill','none');path.setAttribute('stroke',color);path.setAttribute('stroke-width',width);path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');if(dash)path.setAttribute('stroke-dasharray',dash);svg.appendChild(path);}
+// Tìm giao điểm đầu tiên giữa đoạn thẳng 1->2 và đường biên bão hòa.
+function segmentIntersection(a,b,c,d){
+ const cross=(u,v)=>u.x*v.y-u.y*v.x;
+ const r={x:b.x-a.x,y:b.y-a.y},q={x:c.x-a.x,y:c.y-a.y},v={x:d.x-c.x,y:d.y-c.y};
+ const den=cross(r,v);if(Math.abs(den)<1e-9)return null;
+ const t=cross(q,v)/den,u=cross(q,r)/den;
+ if(t>=-1e-8&&t<=1+1e-8&&u>=-1e-8&&u<=1+1e-8)return{x:a.x+t*r.x,y:a.y+t*r.y,t};
+ return null;
+}
+function firstSaturationHit(a,b){
+ let best=null;
+ for(let i=0;i<satCurve.length-1;i++){
+  const hit=segmentIntersection(a,b,satCurve[i],satCurve[i+1]);
+  if(hit&&(!best||hit.t<best.t))best={...hit,segment:i};
+ }
+ return best;
+}
+// Chiếu điểm 2 lên đường biên bão hòa để xác định vị trí kết thúc cung men theo biên.
+function projectToSaturation(p){
+ let best=null;
+ for(let i=0;i<satCurve.length-1;i++){
+  const a=satCurve[i],b=satCurve[i+1],dx=b.x-a.x,dy=b.y-a.y;
+  const len2=dx*dx+dy*dy;
+  const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len2));
+  const q={x:a.x+t*dx,y:a.y+t*dy,segment:i,t};
+  const dist=(q.x-p.x)**2+(q.y-p.y)**2;
+  if(!best||dist<best.dist)best={...q,dist};
+ }
+ return best;
+}
+function saturationBoundaryPath(hit,target){
+ const pts=[{x:hit.x,y:hit.y}];
+ const start=hit.segment+hit.t,end=target.segment+target.t;
+ if(end>=start){
+  for(let i=hit.segment+1;i<=target.segment;i++)pts.push(satCurve[i]);
+ }else{
+  for(let i=hit.segment;i>target.segment;i--)pts.push(satCurve[i]);
+ }
+ pts.push({x:target.x,y:target.y});
+ return pts;
+}
+function drawProcess(svg,coords){
+ if(!document.getElementById('showProcess').checked||coords.length<4)return;
+ const w=Number(document.getElementById('processWidth').value),a=coords[0],b=coords[1],c=coords[2],d=coords[3];
+ // 1 -> 2: mặc định nối thẳng. Chỉ khi đoạn thẳng cắt biên RH=100%
+ // mới bẻ hướng tại giao điểm và men theo đường bão hòa đến sát điểm 2.
+ const hit=firstSaturationHit(a,b);
+ if(!hit){
+  addPath(svg,`M ${a.x} ${a.y} L ${b.x} ${b.y}`,'#d32f2f',w);
+ }else{
+  const target=projectToSaturation(b);
+  const boundaryPts=saturationBoundaryPath(hit,target);
+  let path=`M ${a.x} ${a.y} L ${hit.x} ${hit.y}`;
+  boundaryPts.slice(1).forEach(q=>{path+=` L ${q.x} ${q.y}`;});
+  // Đưa đường biên đến đúng nút 2; với nút 2 nằm sát RH=100%,
+  // đoạn cuối rất ngắn và luôn đi về phía trong vùng không khí ẩm.
+  path+=` L ${b.x} ${b.y}`;
+  addPath(svg,path,'#d32f2f',w);
+ }
+ // Các đoạn 2 -> 3, 3 -> 4 và 4 -> 1 đều là đường thẳng nối trực tiếp.
+ addPath(svg,`M ${b.x} ${b.y} L ${c.x} ${c.y}`,'#1565c0',w);
+ addPath(svg,`M ${c.x} ${c.y} L ${d.x} ${d.y}`,'#2e7d32',w);
+ addPath(svg,`M ${d.x} ${d.y} L ${a.x} ${a.y}`,'#8e24aa',w);
+}
+function drawPoints(){const svg=document.getElementById('chartOverlay');svg.innerHTML='';const size=Number(document.getElementById('pointSize').value),coords=[];points.forEach(p=>{try{coords.push(pointXY(p));}catch(e){coords.push(null);}});if(coords.length>=4&&coords.slice(0,4).every(Boolean))drawProcess(svg,coords);points.forEach((p,i)=>{try{const q=coords[i];if(!q)return;const{x,y}=q;if(x<plot.left||x>plot.right||y<plot.top||y>plot.bottom)return;const ns='http://www.w3.org/2000/svg';const circle=document.createElementNS(ns,'circle');circle.setAttribute('cx',x);circle.setAttribute('cy',y);circle.setAttribute('r',size);circle.setAttribute('fill',['#e53935','#1565c0','#2e7d32','#8e24aa','#ef6c00','#00838f'][i%6]);circle.setAttribute('stroke','#fff');circle.setAttribute('stroke-width','2');svg.appendChild(circle);const label=document.createElementNS(ns,'text');label.setAttribute('x',x+size+4);label.setAttribute('y',y-size-3);label.setAttribute('class','chart-label');label.textContent=p.name||String(i+1);svg.appendChild(label);}catch(e){}});}
+document.getElementById('pointSize').addEventListener('input',e=>{document.getElementById('pointSizeValue').textContent=e.target.value+' px';drawPoints();});document.getElementById('processWidth').addEventListener('input',e=>{document.getElementById('processWidthValue').textContent=e.target.value+' px';drawPoints();});document.getElementById('showProcess').addEventListener('change',drawPoints);document.getElementById('pressure').addEventListener('input',drawPoints);
+function exportChartPDF(){
+  // Mở hộp thoại in của trình duyệt; người dùng chọn “Save as PDF/Lưu thành PDF”.
+  // CSS in chỉ giữ lại đồ thị, tiêu đề và dòng bản quyền; không in các bảng điều khiển.
+  const image=document.getElementById('chartBackground');
+  if(!image || !image.complete || !image.naturalWidth){
+    alert('Chưa tải được ảnh nền đồ thị. Hãy kiểm tra file nen-do-thi.png nằm cùng thư mục với file HTML rồi thử lại.');
+    return;
+  }
+  const oldZoom=zoom,oldX=panX,oldY=panY;
+  chartStage.style.transform='none';
+  window.print();
+  // Khôi phục trạng thái zoom/pan sau khi hộp thoại in đóng.
+  setTimeout(()=>{zoom=oldZoom;panX=oldX;panY=oldY;applyZoom();},300);
+}
+// Zoom + pan ảnh nền và lớp điểm cùng lúc để giữ vị trí khớp nhau.
+const chartContainer=document.getElementById('chartContainer'),chartStage=document.getElementById('chartStage'),zoomSlider=document.getElementById('zoomLevel');
+let zoom=1,panX=0,panY=0,drag=null;
+function applyZoom(){const rect=chartContainer.getBoundingClientRect(),baseW=rect.width,baseH=baseW*1088/1448;chartStage.style.width=baseW+'px';chartStage.style.height=baseH+'px';chartStage.style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;zoomSlider.value=zoom;document.getElementById('zoomValue').textContent=Math.round(zoom*100)+'%';}
+function setZoom(z){const old=zoom;zoom=Math.max(1,Math.min(4,z));if(zoom===1){panX=0;panY=0;}else{const r=chartContainer.getBoundingClientRect(),cx=r.width/2,cy=r.height/2,ratio=zoom/old;panX=cx-(cx-panX)*ratio;panY=cy-(cy-panY)*ratio;}applyZoom();}
+document.getElementById('zoomIn').addEventListener('click',()=>setZoom(zoom+0.2));document.getElementById('zoomOut').addEventListener('click',()=>setZoom(zoom-0.2));zoomSlider.addEventListener('input',e=>setZoom(Number(e.target.value)));document.getElementById('zoomReset').addEventListener('click',()=>{zoom=1;panX=panY=0;applyZoom();});
+chartContainer.addEventListener('wheel',e=>{e.preventDefault();setZoom(zoom+(e.deltaY<0?0.15:-0.15));},{passive:false});
+chartContainer.addEventListener('pointerdown',e=>{if(zoom<=1)return;drag={x:e.clientX-panX,y:e.clientY-panY};chartStage.classList.add('dragging');chartContainer.setPointerCapture(e.pointerId);});
+chartContainer.addEventListener('pointermove',e=>{if(!drag)return;panX=e.clientX-drag.x;panY=e.clientY-drag.y;applyZoom();});
+function stopDrag(){drag=null;chartStage.classList.remove('dragging');}chartContainer.addEventListener('pointerup',stopDrag);chartContainer.addEventListener('pointercancel',stopDrag);
+window.addEventListener('resize',applyZoom);applyZoom();renderPoints();calculate();
+</script></body></html>
